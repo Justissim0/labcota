@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="LabCota — Loja e comparador de preços científicos para laboratórios no Brasil. Compare reagentes, biologia molecular, vidraria, insumos, equipamentos e serviços em 10 distribuidores e gere o Mapa de 3 Orçamentos para FAPESP, CNPq, CAPES e Lei 14.133.">
+  <title>LabCota — Compare Preços de Laboratório em 10 Distribuidores</title>
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+
+  <!-- ==================== STOREFRONT HEADER ==================== -->
+  <header class="store-header" role="banner">
+    <div class="store-header-top">
+      <div class="container store-header-row">
+        <button type="button" id="brand-home" class="store-brand" aria-label="LabCota — Ir para a loja">
+          <span class="store-brand-mark" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+              <rect width="28" height="28" rx="7" fill="#14B8A6" fill-opacity="0.22" stroke="#5EEAD4" stroke-opacity="0.55"/>
+              <path d="M11.2 6.5H16.8M12.2 6.5V11.3L7.8 18.8C7.2 19.8 7.9 21 9.1 21H18.9C20.1 21 20.8 19.8 20.2 18.8L15.8 11.3V6.5" stroke="#FFFFFF" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9.6 16.5H18.4" stroke="#99F6E4" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="12.2" cy="18.6" r="0.95" fill="#FFFFFF"/>
+              <circle cx="15.8" cy="18.3" r="1.15" fill="#99F6E4"/>
+            </svg>
+          </span>
+          <span class="store-brand-name">LabCota</span>
+        </button>
+
+        <form id="store-search-form" class="store-search-wrap" role="search" autocomplete="off">
+          <label for="catalog-search" class="sr-only">Buscar produtos, nº CAS, marca ou fornecedor</label>
+          <input
+            type="search"
+            id="catalog-search"
+            class="store-search-input"
+            placeholder="O que você precisa para o laboratório? Ex.: Acetonitrila, 75-05-8, Béquer..."
+            autocomplete="off"
+            spellcheck="false"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="search-suggestions"
+          >
+          <button type="button" id="clear-search-btn" class="store-search-clear" aria-label="Limpar busca" hidden>
+            &times;
+          </button>
+          <button type="submit" class="store-search-submit" aria-label="Buscar no catálogo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+          </button>
+          <div id="search-suggestions" class="search-suggestions" hidden role="listbox" aria-label="Sugestões de busca"></div>
+        </form>
+
+        <div class="store-header-actions">
+          <button type="button" id="open-new-product-btn" class="btn-header-outline" aria-label="Cadastrar novo produto na loja">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            <span class="label-desktop">Cadastrar Produto</span>
+            <span class="label-mobile">Produto</span>
+          </button>
+
+          <button type="button" id="open-cart-drawer-btn" class="store-cart-btn" aria-label="Abrir carrinho de orçamento" aria-haspopup="dialog" aria-controls="cart-drawer-backdrop">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="21" r="1"/>
+              <circle cx="19" cy="21" r="1"/>
+              <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+            </svg>
+            <span class="cart-btn-label">Carrinho</span>
+            <span id="basket-count-badge" class="basket-count-badge tabular">0</span>
+            <span id="basket-total-badge" class="basket-total-badge tabular">R$ 0,00</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="store-subnav">
+      <div class="container store-subnav-row">
+        <div id="category-tabs" class="category-tabs" role="tablist" aria-label="Departamentos da loja"></div>
+
+        <nav class="store-utility-nav" aria-label="Atalhos e ferramentas">
+          <button type="button" id="open-paste-list-btn" class="utility-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="8" height="4" x="8" y="2" rx="1"/>
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+              <path d="M9 12h6M9 16h4"/>
+            </svg>
+            <span>Colar lista</span>
+          </button>
+          <button type="button" class="utility-link nav-tab" data-tab="suppliers">
+            Fornecedores
+          </button>
+          <button type="button" class="utility-link nav-tab" data-tab="compliance">
+            Guia FAPESP
+          </button>
+          <button type="button" id="open-guide-btn" class="utility-link utility-link-help" aria-label="Abrir ajuda e guia rápido">
+            <span class="help-dot" aria-hidden="true">?</span>
+            <span>Ajuda</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="site-main">
+    <!-- ==================== VIEW 1: CATÁLOGO / LOJA ==================== -->
+    <section id="view-catalog" class="view-section" aria-label="Loja e comparador de produtos científicos">
+      <div class="container catalog-page-wrap">
+        <!-- Ultra-compact 1-line Kit Banner (<= 60px desktop) -->
+        <div class="kit-banner">
+          <h1 class="kit-banner-title">Compare preços de laboratório em 10 distribuidores</h1>
+          <div class="kit-banner-right">
+            <span class="kit-banner-label">Kits prontos:</span>
+            <div id="protocol-kits-grid" class="protocol-pills"></div>
+          </div>
+        </div>
+
+        <!-- Classic E-Commerce 2-Column Storefront Layout -->
+        <div class="store-layout">
+          <!-- Left Filter Rail (228px desktop, collapsible on mobile) -->
+          <aside id="filter-panel" class="store-filter-rail" aria-label="Filtros de busca">
+            <div class="filter-rail-head">
+              <span class="filter-rail-title">Filtros</span>
+              <button type="button" id="reset-filters-btn" class="btn-link filter-reset-btn">Limpar filtros</button>
+            </div>
+
+            <div class="filter-group">
+              <label for="filter-sort" class="filter-group-label">Ordenar por</label>
+              <select id="filter-sort" class="select select-rail">
+                <option value="popular">Mais procurados</option>
+                <option value="price_asc">Menor preço</option>
+                <option value="price_desc">Maior preço</option>
+                <option value="lead_asc">Entrega mais rápida</option>
+                <option value="rating_desc">Melhor avaliação</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <span class="filter-group-label">Disponibilidade &amp; Envio</span>
+              <label class="filter-check" for="filter-stock">
+                <input type="checkbox" id="filter-stock" class="checkbox">
+                <span>Pronta entrega</span>
+              </label>
+              <label class="filter-check" for="filter-cold">
+                <input type="checkbox" id="filter-cold" class="checkbox">
+                <span>Cadeia fria</span>
+              </label>
+            </div>
+
+            <div class="filter-group">
+              <label for="filter-controlled" class="filter-group-label">Controle regulatório</label>
+              <select id="filter-controlled" class="select select-rail">
+                <option value="all">Todos</option>
+                <option value="none">Sem controle</option>
+                <option value="controlled">Controlados (PF/EB/ANVISA)</option>
+                <option value="PF">Polícia Federal (PF)</option>
+                <option value="EB">Exército (EB)</option>
+                <option value="ANVISA">ANVISA</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label for="filter-grade" class="filter-group-label">Pureza / Grau</label>
+              <select id="filter-grade" class="select select-rail">
+                <option value="all">Todos os graus</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label for="filter-supplier" class="filter-group-label">Distribuidor</label>
+              <select id="filter-supplier" class="select select-rail">
+                <option value="all">Todos os distribuidores</option>
+              </select>
+            </div>
+          </aside>
+
+          <!-- Main Product Grid -->
+          <div class="store-main">
+            <div class="store-results-bar">
+              <div id="results-summary" class="results-summary" aria-live="polite"></div>
+              <button type="button" id="filter-toggle-mobile" class="btn btn-secondary btn-sm filter-toggle-btn" aria-expanded="false" aria-controls="filter-panel">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                </svg>
+                Filtros
+                <span id="filter-active-count" class="filter-count-badge tabular" hidden>0</span>
+              </button>
+            </div>
+
+            <div id="catalog-grid" class="catalog-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: FECHAR ORÇAMENTO (CHECKOUT) ==================== -->
+    <section id="view-quote" class="view-section" aria-label="Fechar orçamento e mapa comparativo" hidden>
+      <div class="container section-stack">
+        <div class="quote-topbar">
+          <div class="quote-topbar-left">
+            <button type="button" id="quote-back-catalog-btn" class="btn btn-secondary btn-sm">
+              &larr; Voltar à loja
+            </button>
+            <div class="quote-topbar-heading">
+              <h2 class="page-title">Fechar Orçamento</h2>
+              <p class="page-subtitle">Escolha a melhor condição de compra e gere o Mapa de 3 Orçamentos pronto para envio.</p>
+            </div>
+          </div>
+          <div class="page-actions quote-topbar-actions">
+            <button type="button" id="quote-paste-btn" class="btn btn-secondary btn-sm">Colar lista</button>
+            <button type="button" id="quote-add-custom-btn" class="btn btn-secondary btn-sm">+ Item avulso</button>
+            <span class="actions-sep" aria-hidden="true"></span>
+            <button type="button" id="quote-clear-btn" class="btn btn-danger-ghost btn-sm">Esvaziar</button>
+          </div>
+        </div>
+
+        <!-- Estado vazio -->
+        <div id="quote-empty-state" class="empty-state quote-empty-card" hidden>
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="8" cy="21" r="1"/>
+              <circle cx="19" cy="21" r="1"/>
+              <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+            </svg>
+          </div>
+          <h3 class="empty-state-title">Seu orçamento está vazio</h3>
+          <p class="empty-state-desc">
+            Adicione produtos na loja, cole uma lista de reagentes ou carregue um kit pronto para comparar 3 fornecedores automaticamente.
+          </p>
+          <div class="empty-state-actions">
+            <button type="button" class="btn btn-primary" data-tab="catalog">Voltar para a loja</button>
+            <button type="button" class="btn btn-secondary" data-load-protocol="hplc-rp">Carregar Kit HPLC</button>
+          </div>
+        </div>
+
+        <!-- Workspace ativo em 2 colunas (Checkout Layout) -->
+        <div id="quote-active-workspace" class="checkout-layout">
+          <!-- Coluna Esquerda -->
+          <div class="checkout-main">
+            <section class="checkout-scenarios-section" aria-labelledby="scenarios-heading">
+              <div class="section-head section-head-compact">
+                <h3 id="scenarios-heading" class="section-title">Como você prefere comprar?</h3>
+                <p class="section-hint">Compare automaticamente preços, prazos e frete entre os distribuidores.</p>
+              </div>
+              <div id="scenario-cards" class="scenario-grid"></div>
+            </section>
+
+            <div id="quote-warnings" class="warnings-stack" aria-live="polite"></div>
+
+            <section class="card checkout-items-card" aria-labelledby="quote-items-heading">
+              <div class="card-head">
+                <div>
+                  <h3 id="quote-items-heading" class="card-title">Produtos no orçamento</h3>
+                  <p class="card-hint">Ajuste quantidades, troque o fornecedor ou informe justificativa técnica.</p>
+                </div>
+              </div>
+              <div id="quote-items-container" class="quote-items-container"></div>
+            </section>
+
+            <!-- 2-Tab Detail Panel -->
+            <section class="card checkout-detail-card" aria-label="Detalhamento comparativo">
+              <div id="quote-detail-tabs" class="detail-tabs" role="tablist" aria-label="Visualização detalhada do orçamento">
+                <button type="button" class="detail-tab is-active" data-detail-tab="map" role="tab" aria-selected="true" aria-controls="comparative-map-table-wrap">
+                  Mapa de 3 Orçamentos
+                </button>
+                <button type="button" class="detail-tab" data-detail-tab="suppliers" role="tab" aria-selected="false" aria-controls="supplier-breakdown-grid">
+                  Frete por Fornecedor
+                </button>
+              </div>
+              <div class="detail-tab-panels">
+                <div id="comparative-map-table-wrap" class="table-scroll-wrap" role="tabpanel"></div>
+                <div id="supplier-breakdown-grid" class="breakdown-grid" role="tabpanel" hidden></div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Coluna Direita Sticky Summary Card (356px desktop) -->
+          <aside id="quote-summary-box" class="checkout-summary-card" aria-label="Resumo do orçamento e exportação">
+            <h3 class="summary-card-title">Resumo do Orçamento</h3>
+            <div id="quote-totals-panel" class="summary-totals"></div>
+
+            <details id="project-meta-details" class="project-meta-details">
+              <summary class="project-meta-summary">Dados do projeto / FAPESP / CNPq (opcional)</summary>
+              <div class="project-meta-body">
+                <div class="field">
+                  <label for="project-title" class="field-label">Título do projeto / compra</label>
+                  <input type="text" id="project-title" class="input" placeholder="Ex.: Análise cromatográfica — Fase 2">
+                </div>
+                <div class="field">
+                  <label for="project-researcher" class="field-label">Pesquisador(a) responsável</label>
+                  <input type="text" id="project-researcher" class="input" placeholder="Ex.: Profa. Dra. Ana Souza">
+                </div>
+                <div class="field">
+                  <label for="project-institution" class="field-label">Instituição / Laboratório</label>
+                  <input type="text" id="project-institution" class="input" placeholder="Ex.: IQ-USP — Lab. Bioanalítica">
+                </div>
+                <div class="form-grid form-grid-2">
+                  <div class="field">
+                    <label for="project-cep" class="field-label">CEP de entrega</label>
+                    <input type="text" id="project-cep" class="input tabular" placeholder="05508-000" inputmode="numeric" maxlength="9">
+                  </div>
+                  <div class="field">
+                    <label for="project-agency" class="field-label">Agência / Regime</label>
+                    <select id="project-agency" class="select">
+                      <option value="FAPESP">FAPESP</option>
+                      <option value="CNPq">CNPq</option>
+                      <option value="CAPES">CAPES</option>
+                      <option value="FINEP">FINEP</option>
+                      <option value="LEI_14133">Lei 14.133 / Pública</option>
+                      <option value="PRIVADO">Privado / Startup</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="project-process" class="field-label">Nº do processo / Edital</label>
+                  <input type="text" id="project-process" class="input tabular" placeholder="Ex.: FAPESP 2024/12345-6">
+                </div>
+                <div class="form-grid form-grid-2">
+                  <div class="field">
+                    <label for="project-rubric" class="field-label">Rubrica</label>
+                    <select id="project-rubric" class="select">
+                      <option value="">Não informada</option>
+                      <option value="Custeio">Custeio</option>
+                      <option value="Capital / Permanente">Capital</option>
+                      <option value="Serviço de Terceiros (PJ)">Serviço PJ</option>
+                      <option value="Outra">Outra</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="project-budget" class="field-label">Verba (R$)</label>
+                    <input type="number" id="project-budget" class="input tabular" min="0" step="100" placeholder="15000">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div class="summary-export-actions">
+              <button type="button" id="quote-print-btn" class="btn btn-primary btn-block">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 6 2 18 2 18 9"/>
+                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                  <rect width="12" height="8" x="6" y="14"/>
+                </svg>
+                Imprimir / Salvar PDF (A4)
+              </button>
+              <button type="button" id="quote-rfq-btn" class="btn btn-secondary btn-block">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="20" height="16" x="2" y="4" rx="2"/>
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                </svg>
+                Enviar no WhatsApp / E-mail
+              </button>
+              <button type="button" id="quote-export-csv-btn" class="btn btn-secondary btn-block">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="8" y1="13" x2="16" y2="13"/>
+                  <line x1="8" y1="17" x2="16" y2="17"/>
+                </svg>
+                Baixar Planilha Excel (CSV)
+              </button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: FORNECEDORES ==================== -->
+    <section id="view-suppliers" class="view-section" aria-label="Fornecedores verificados" hidden>
+      <div class="container section-stack">
+        <div class="page-head">
+          <div>
+            <h2 class="page-title">Fornecedores Verificados</h2>
+            <p class="page-subtitle">Distribuidores científicos e laboratórios prestadores de serviço com licenças, certificações e políticas de frete transparentes.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" id="open-become-supplier-btn" class="btn btn-primary btn-sm">
+              Cadastrar fornecedor
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-field">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <label for="supplier-search" class="sr-only">Buscar fornecedor</label>
+            <input
+              type="search"
+              id="supplier-search"
+              class="input input-search"
+              placeholder="Buscar por nome, cidade, UF, CNPJ ou especialidade..."
+              autocomplete="off"
+            >
+          </div>
+          <div class="filter-inline-field">
+            <label for="supplier-cert-filter" class="sr-only">Filtrar por certificação</label>
+            <select id="supplier-cert-filter" class="select">
+              <option value="all">Todas as certificações</option>
+              <option value="ISO 17025 / RBC">ISO 17025 / RBC</option>
+              <option value="Licença PF">Licença PF</option>
+              <option value="Licença EB">Licença EB</option>
+              <option value="Cadeia Fria">Cadeia Fria</option>
+              <option value="ANVISA">ANVISA</option>
+              <option value="ISO 9001">ISO 9001</option>
+              <option value="CADRI / PGRSS">CADRI / PGRSS</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="suppliers-grid" class="suppliers-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: GUIA FAPESP / VERBA & REGRAS ==================== -->
+    <section id="view-compliance" class="view-section" aria-label="Guia FAPESP, verba e regras regulatórias" hidden>
+      <div class="container section-stack">
+        <div class="page-head">
+          <div>
+            <h2 class="page-title">Guia FAPESP &amp; Verba</h2>
+            <p class="page-subtitle">Acompanhe os requisitos de prestação de contas por agência de fomento, o impacto no orçamento e as exigências regulatórias.</p>
+          </div>
+        </div>
+
+        <div id="compliance-agency-tabs" class="agency-tabs" role="tablist" aria-label="Agência de fomento"></div>
+
+        <div class="compliance-layout">
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Checklist de prestação de contas</h3>
+            </div>
+            <div id="compliance-progress" class="compliance-progress"></div>
+            <div id="compliance-checklist" class="compliance-checklist"></div>
+          </div>
+
+          <aside id="budget-calculator-panel" class="card budget-card" aria-label="Calculadora de impacto na verba"></aside>
+        </div>
+
+        <section id="regulatory-guide-panel" class="card" aria-label="Guia rápido regulatório e cadeia fria"></section>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Sticky Bottom Basket Bar (< 1024px) -->
+  <div id="mobile-basket-bar" class="mobile-basket-bar" hidden>
+    <div id="mobile-basket-summary" class="mobile-basket-summary tabular"></div>
+    <button type="button" id="mobile-basket-go-btn" class="btn btn-primary btn-sm">Abrir Carrinho &rarr;</button>
+  </div>
+
+  <!-- Slide-Over Cart Drawer -->
+  <div id="cart-drawer-backdrop" class="cart-drawer-backdrop" hidden>
+    <aside class="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title">
+      <div class="cart-drawer-head">
+        <h2 id="cart-drawer-title" class="cart-drawer-title">
+          Seu Carrinho
+          <span id="cart-drawer-count" class="cart-drawer-count tabular">0</span>
+        </h2>
+        <button type="button" class="modal-close" data-close-drawer aria-label="Fechar carrinho">&times;</button>
+      </div>
+      <div id="cart-drawer-body" class="cart-drawer-body"></div>
+      <div id="cart-drawer-footer" class="cart-drawer-footer">
+        <div id="cart-drawer-totals" class="cart-drawer-totals"></div>
+        <button type="button" id="cart-checkout-btn" class="btn btn-primary btn-block cart-checkout-btn">
+          Gerar Orçamento (3 Lojas) &rarr;
+        </button>
+        <button type="button" id="cart-continue-btn" class="btn btn-ghost btn-block cart-continue-btn">
+          Continuar comprando
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>LabCota</strong>
+        <span>Loja e comparador de preços científicos para laboratórios</span>
+      </div>
+      <p class="footer-disclaimer">
+        Catálogo de referência demonstrativo: preços, estoques, prazos, CNPJs e distribuidores exibidos têm finalidade ilustrativa e de simulação acadêmica. Confirme propostas formais diretamente com cada fornecedor antes da aquisição.
+      </p>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAIS ==================== -->
+  <!-- 0. Guia Rápido & Glossário -->
+  <div id="modal-guide" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-guide-title" hidden>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h2 id="modal-guide-title" class="modal-title">Como usar o LabCota em 3 passos</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar guia">&times;</button>
+      </div>
+      <div class="modal-body">
+        <ol class="guide-steps-grid">
+          <li class="guide-step-card">
+            <span class="guide-step-num tabular" aria-hidden="true">1</span>
+            <h3 class="guide-step-title">Busque ou adicione</h3>
+            <p class="guide-step-desc">Encontre produtos por nome ou CAS, escolha um kit pronto, cole sua lista ou cadastre um novo produto com seus fornecedores.</p>
+          </li>
+          <li class="guide-step-card">
+            <span class="guide-step-num tabular" aria-hidden="true">2</span>
+            <h3 class="guide-step-title">Compare preços</h3>
+            <p class="guide-step-desc">Clique em qualquer produto para comparar distribuidores lado a lado ou abra o carrinho para ver a estratégia mais barata ou rápida.</p>
+          </li>
+          <li class="guide-step-card">
+            <span class="guide-step-num tabular" aria-hidden="true">3</span>
+            <h3 class="guide-step-title">Gere o orçamento</h3>
+            <p class="guide-step-desc">Exporte o Mapa de 3 Orçamentos em PDF A4, planilha Excel (CSV) ou mensagens prontas de WhatsApp e e-mail (RFQ).</p>
+          </li>
+        </ol>
+
+        <div class="guide-demo-banner">
+          <div>
+            <strong class="guide-demo-title">Quer testar agora?</strong>
+            <p class="guide-demo-desc">Carregue o Kit HPLC (5 itens) para ver a comparação de preços e o Mapa de 3 Orçamentos na prática.</p>
+          </div>
+          <button type="button" id="guide-try-demo-btn" class="btn btn-primary">
+            Carregar Kit HPLC
+          </button>
+        </div>
+
+        <details id="glossary-panel" class="glossary-panel">
+          <summary class="glossary-summary">Guia rápido de siglas científicas e fiscais (CAS, HPLC, PF, EB, d.u., NF-e…)</summary>
+          <dl class="glossary-grid">
+            <div class="glossary-item">
+              <dt>CAS</dt>
+              <dd>Número único internacional que identifica cada substância química.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>HPLC / LC-MS</dt>
+              <dd>Solventes de alta pureza para cromatografia líquida e espectrometria de massas.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>PA / ACS</dt>
+              <dd>Grau Para Análise (padrão analítico de uso geral em laboratório).</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>PF / PC</dt>
+              <dd>Polícia Federal (mapa mensal de precursores) e Polícia Civil (controle estadual, ex.: solventes).</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>EB</dt>
+              <dd>Exército Brasileiro: produtos controlados (CR/apostilamento) junto ao SFPC.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>ANVISA</dt>
+              <dd>Registro/autorização sanitária para reagentes diagnósticos e insumos médicos.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>RBC / ISO 17025</dt>
+              <dd>Acreditação metrológica para calibração rastreável de pipetas, balanças e equipamentos.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>CADRI / PGRSS</dt>
+              <dd>Documentação ambiental para descarte/destinação de resíduos químicos e biológicos.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>RFQ</dt>
+              <dd>Pedido formal de orçamento (Request for Quotation) enviado aos fornecedores.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>d.u.</dt>
+              <dd>Dias úteis estimados para despacho/entrega após aprovação do pedido.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>SKU</dt>
+              <dd>Código interno do produto no catálogo de cada distribuidor/marca.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>NCM</dt>
+              <dd>Código fiscal da mercadoria usado na NF-e (a confirmar com o fornecedor).</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>NF-e</dt>
+              <dd>Nota Fiscal Eletrônica exigida para comprovação de despesa na prestação de contas.</dd>
+            </div>
+          </dl>
+        </details>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. Detalhe do Produto & Comparador (2 colunas, 940px) -->
+  <div id="modal-compare" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-compare-title" hidden>
+    <div class="modal-dialog modal-lg modal-compare-dialog">
+      <div class="modal-header">
+        <h2 id="modal-compare-title" class="modal-title">Comparar preços</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar modal">&times;</button>
+      </div>
+      <div id="modal-compare-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Continuar comprando</button>
+        <button type="button" id="compare-go-quote-btn" class="btn btn-primary">Ir para o Carrinho / Orçamento</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Cadastrar Novo Produto na Loja -->
+  <div id="modal-new-product" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-new-product-title" hidden>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h2 id="modal-new-product-title" class="modal-title">Cadastrar Produto na Loja</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar modal">&times;</button>
+      </div>
+      <form id="new-product-form">
+        <datalist id="supplier-name-list"></datalist>
+        <div class="modal-body">
+          <p class="modal-desc">
+            Adicione um produto ou serviço ao catálogo local com até 3 ofertas de fornecedores para comparar preços e incluir no Mapa de 3 Orçamentos.
+          </p>
+
+          <div class="form-stack">
+            <div class="form-grid form-grid-3">
+              <div class="field field-span-2">
+                <label for="np-name" class="field-label">Nome do produto / serviço *</label>
+                <input type="text" id="np-name" class="input" required placeholder="Ex.: Tolueno HPLC Grau Cromatográfico">
+              </div>
+              <div class="field">
+                <label for="np-category" class="field-label">Categoria *</label>
+                <select id="np-category" class="select" required>
+                  <option value="reagentes">Reagentes</option>
+                  <option value="biologia">Biologia Molecular</option>
+                  <option value="vidraria">Vidraria</option>
+                  <option value="insumos">Insumos</option>
+                  <option value="equipamentos">Equipamentos</option>
+                  <option value="servicos">Serviços</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-4">
+              <div class="field">
+                <label for="np-unit" class="field-label">Apresentação / Unidade *</label>
+                <input type="text" id="np-unit" class="input" required placeholder="Ex.: Frasco 1 L">
+              </div>
+              <div class="field">
+                <label for="np-grade" class="field-label">Grau / Pureza</label>
+                <input type="text" id="np-grade" class="input" placeholder="Ex.: HPLC, PA, Estéril">
+              </div>
+              <div class="field">
+                <label for="np-cas" class="field-label">Nº CAS (se houver)</label>
+                <input type="text" id="np-cas" class="input tabular" placeholder="Ex.: 108-88-3">
+              </div>
+              <div class="field">
+                <label for="np-storage" class="field-label">Armazenamento</label>
+                <select id="np-storage" class="select">
+                  <option value="ambiente">Ambiente</option>
+                  <option value="2a8">Refrigerado (2–8 °C)</option>
+                  <option value="menos20">Freezer (−20 °C)</option>
+                  <option value="menos80">Ultra-freezer (−80 °C)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-3">
+              <div class="field">
+                <label for="np-controlled" class="field-label">Controle regulatório</label>
+                <select id="np-controlled" class="select">
+                  <option value="nenhum">Sem controle</option>
+                  <option value="PF">Polícia Federal (PF)</option>
+                  <option value="ANVISA">ANVISA</option>
+                </select>
+              </div>
+              <div class="field field-span-2">
+                <label for="np-summary" class="field-label">Descrição curta (opcional)</label>
+                <input type="text" id="np-summary" class="input" placeholder="Ex.: Frasco âmbar com tampa PTFE para rotina analítica.">
+              </div>
+            </div>
+
+            <fieldset class="np-offers-fieldset">
+              <legend class="np-offers-legend">Ofertas de Fornecedores (1 obrigatória + 2 opcionais para comparação)</legend>
+
+              <div class="np-offer-row">
+                <div class="np-offer-badge">Oferta 1 *</div>
+                <div class="form-grid np-offer-grid">
+                  <div class="field">
+                    <label for="np-sup1" class="field-label">Fornecedor</label>
+                    <input type="text" id="np-sup1" class="input" list="supplier-name-list" placeholder="Escolha ou digite a loja">
+                  </div>
+                  <div class="field">
+                    <label for="np-brand1" class="field-label">Marca</label>
+                    <input type="text" id="np-brand1" class="input" placeholder="Ex.: Merck, Dinâmica">
+                  </div>
+                  <div class="field">
+                    <label for="np-price1" class="field-label">Preço (R$) *</label>
+                    <input type="number" id="np-price1" class="input tabular" min="0.01" step="0.01" required placeholder="0,00">
+                  </div>
+                  <div class="field">
+                    <label for="np-lead1" class="field-label">Prazo (d.u.)</label>
+                    <input type="number" id="np-lead1" class="input tabular" min="1" step="1" placeholder="5">
+                  </div>
+                </div>
+              </div>
+
+              <div class="np-offer-row np-offer-optional">
+                <div class="np-offer-badge np-offer-badge-opt">Oferta 2 (opcional)</div>
+                <div class="form-grid np-offer-grid">
+                  <div class="field">
+                    <label for="np-sup2" class="field-label">Fornecedor</label>
+                    <input type="text" id="np-sup2" class="input" list="supplier-name-list" placeholder="Escolha ou digite a loja">
+                  </div>
+                  <div class="field">
+                    <label for="np-brand2" class="field-label">Marca</label>
+                    <input type="text" id="np-brand2" class="input" placeholder="Ex.: Sigma-Aldrich">
+                  </div>
+                  <div class="field">
+                    <label for="np-price2" class="field-label">Preço (R$)</label>
+                    <input type="number" id="np-price2" class="input tabular" min="0.01" step="0.01" placeholder="0,00">
+                  </div>
+                  <div class="field">
+                    <label for="np-lead2" class="field-label">Prazo (d.u.)</label>
+                    <input type="number" id="np-lead2" class="input tabular" min="1" step="1" placeholder="7">
+                  </div>
+                </div>
+              </div>
+
+              <div class="np-offer-row np-offer-optional">
+                <div class="np-offer-badge np-offer-badge-opt">Oferta 3 (opcional)</div>
+                <div class="form-grid np-offer-grid">
+                  <div class="field">
+                    <label for="np-sup3" class="field-label">Fornecedor</label>
+                    <input type="text" id="np-sup3" class="input" list="supplier-name-list" placeholder="Escolha ou digite a loja">
+                  </div>
+                  <div class="field">
+                    <label for="np-brand3" class="field-label">Marca</label>
+                    <input type="text" id="np-brand3" class="input" placeholder="Ex.: J.T. Baker">
+                  </div>
+                  <div class="field">
+                    <label for="np-price3" class="field-label">Preço (R$)</label>
+                    <input type="number" id="np-price3" class="input tabular" min="0.01" step="0.01" placeholder="0,00">
+                  </div>
+                  <div class="field">
+                    <label for="np-lead3" class="field-label">Prazo (d.u.)</label>
+                    <input type="number" id="np-lead3" class="input tabular" min="1" step="1" placeholder="10">
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Cadastrar e exibir na loja</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. Colar Lista de Reagentes -->
+  <div id="modal-paste-list" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-paste-title" hidden>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h2 id="modal-paste-title" class="modal-title">Colar lista de reagentes e insumos</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Cole um item por linha (aceita nome, nº CAS e quantidade). Exemplos:
+        </p>
+        <div class="paste-examples" aria-label="Exemplos de formato">
+          <code>Metanol HPLC - 2</code>
+          <code>75-05-8 x3</code>
+          <code>2x Ponteiras com filtro</code>
+        </div>
+        <div class="field">
+          <label for="paste-list-input" class="field-label">Lista de compra</label>
+          <textarea
+            id="paste-list-input"
+            class="textarea mono"
+            rows="6"
+            placeholder="Acetonitrila HPLC - 4&#10;75-05-8 x2&#10;2x Ponteiras com filtro 10-200uL&#10;Agarose UltraPure; 1&#10;Tampão PBS 10x Estéril 1L - 2"
+          ></textarea>
+        </div>
+        <div class="modal-inline-actions">
+          <button type="button" id="paste-list-parse-btn" class="btn btn-secondary btn-sm">Identificar itens</button>
+        </div>
+        <div id="paste-list-preview" class="paste-preview"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+        <button type="button" id="paste-list-confirm-btn" class="btn btn-primary" disabled>Adicionar ao carrinho</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Item Fora do Catálogo -->
+  <div id="modal-custom-item" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-custom-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-custom-title" class="modal-title">Adicionar item fora do catálogo</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar modal">&times;</button>
+      </div>
+      <form id="custom-item-form">
+        <div class="modal-body">
+          <div class="form-stack">
+            <div class="field">
+              <label for="custom-name" class="field-label">Descrição do item *</label>
+              <input type="text" id="custom-name" class="input" required placeholder="Ex.: Coluna HPLC C18 250×4,6 mm, 5 µm">
+            </div>
+            <div class="field">
+              <label for="custom-spec" class="field-label">Especificação / CAS / Marca de referência</label>
+              <input type="text" id="custom-spec" class="input" placeholder="Ex.: Grau analítico, poro 100 Å">
+            </div>
+            <div class="form-grid form-grid-3">
+              <div class="field">
+                <label for="custom-unit" class="field-label">Unidade *</label>
+                <input type="text" id="custom-unit" class="input" required placeholder="un, frasco 1L, caixa">
+              </div>
+              <div class="field">
+                <label for="custom-qty" class="field-label">Quantidade *</label>
+                <input type="number" id="custom-qty" class="input tabular" min="1" step="1" value="1" required>
+              </div>
+              <div class="field">
+                <label for="custom-price" class="field-label">Preço est. unit. (R$)</label>
+                <input type="number" id="custom-price" class="input tabular" min="0" step="0.01" placeholder="0,00">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Adicionar ao orçamento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. Gerador de RFQs -->
+  <div id="modal-rfq" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-rfq-title" hidden>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <h2 id="modal-rfq-title" class="modal-title">Solicitações de Cotação (RFQ) por fornecedor</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar modal">&times;</button>
+      </div>
+      <div id="modal-rfq-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Visualização para Impressão A4 -->
+  <div id="modal-print-map" class="modal-backdrop modal-backdrop-print" role="dialog" aria-modal="true" aria-labelledby="modal-print-title" hidden>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header no-print">
+        <h2 id="modal-print-title" class="modal-title">Prévia de Impressão — Mapa Comparativo A4</h2>
+        <div class="modal-header-actions">
+          <button type="button" id="trigger-print-btn" class="btn btn-primary btn-sm">Imprimir / Salvar PDF</button>
+          <button type="button" class="modal-close" data-close-modal aria-label="Fechar modal">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body modal-body-paper">
+        <div id="print-map-content" class="print-paper"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Cadastro de Fornecedor -->
+  <div id="modal-supplier-apply" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-supplier-apply-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-supplier-apply-title" class="modal-title">Credenciar fornecedor no LabCota</h2>
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar modal">&times;</button>
+      </div>
+      <form id="supplier-apply-form">
+        <div class="modal-body">
+          <p class="modal-desc">Envie os dados básicos da sua empresa para avaliação de conformidade (registro demonstrativo local).</p>
+          <div class="form-stack">
+            <div class="field">
+              <label for="sup-company" class="field-label">Razão social / Nome fantasia *</label>
+              <input type="text" id="sup-company" class="input" required placeholder="Ex.: Química Analítica Brasil Ltda.">
+            </div>
+            <div class="form-grid form-grid-2">
+              <div class="field">
+                <label for="sup-cnpj" class="field-label">CNPJ *</label>
+                <input type="text" id="sup-cnpj" class="input tabular" required placeholder="00.000.000/0001-00">
+              </div>
+              <div class="field">
+                <label for="sup-state" class="field-label">UF *</label>
+                <select id="sup-state" class="select" required>
+                  <option value="">Selecione</option>
+                  <option value="SP">SP</option>
+                  <option value="RJ">RJ</option>
+                  <option value="MG">MG</option>
+                  <option value="PR">PR</option>
+                  <option value="RS">RS</option>
+                  <option value="SC">SC</option>
+                  <option value="PE">PE</option>
+                  <option value="BA">BA</option>
+                  <option value="DF">DF</option>
+                  <option value="GO">GO</option>
+                  <option value="CE">CE</option>
+                  <option value="AM">AM</option>
+                  <option value="Outro">Outro</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid form-grid-2">
+              <div class="field">
+                <label for="sup-email" class="field-label">E-mail comercial *</label>
+                <input type="email" id="sup-email" class="input" required placeholder="vendas@empresa.com.br">
+              </div>
+              <div class="field">
+                <label for="sup-phone" class="field-label">Telefone / WhatsApp *</label>
+                <input type="tel" id="sup-phone" class="input tabular" required placeholder="(11) 99999-0000">
+              </div>
+            </div>
+            <div class="field">
+              <label for="sup-specialties" class="field-label">Linhas e certificações (PF, EB, RBC, etc.)</label>
+              <textarea id="sup-specialties" class="textarea" rows="3" placeholder="Ex.: Solventes HPLC, cadeia fria, calibração ISO 17025 / RBC..."></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Enviar solicitação</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./data/catalog.js"></script>
+  <script src="./js/quoteEngine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

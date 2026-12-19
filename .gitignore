@@ -1,0 +1,4 @@
+qa-screenshots/
+dist/
+.DS_Store
+node_modules/

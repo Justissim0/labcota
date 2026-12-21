@@ -580,7 +580,8 @@ test('audit: single <h1> in index.html, zero literal </script> in JS, and zero e
   const css = fs.readFileSync(path.join(ROOT, 'styles/main.css'), 'utf8');
   const h1Count = (html.match(/<h1\b/gi) || []).length;
   assert.equal(h1Count, 1, `Expected exactly 1 <h1> in index.html, got ${h1Count}`);
-  assert.ok(!/https?:\/\//i.test(html), 'Found http(s) URL in index.html');
+  const htmlWithoutSvgNs = html.replace(/http:\/\/www\.w3\.org\/2000\/svg/gi, '');
+  assert.ok(!/https?:\/\//i.test(htmlWithoutSvgNs), 'Found external http(s) URL in index.html');
   assert.ok(!/@import\b/i.test(html), 'Found @import in index.html');
   assert.ok(!/https?:\/\//i.test(css), 'Found http(s) URL in styles/main.css');
   assert.ok(!/@import\b/i.test(css), 'Found @import in styles/main.css');
@@ -822,6 +823,70 @@ test('v5: computeScenarios, buildComparativeMap, generateSupplierRFQs, exportCom
   const csv = LabCotaEngine.exportComparativeCSV(basket, all, suppliers, meta, 'optimized');
   assert.ok(csv.includes('Etanol Deuterado D6'));
   assert.ok(csv.includes('Loja Nova Química'));
+});
+
+// ---------------------------------------------------------------------------
+// 6. LabCota v5.1: CNPJ/CEP, Shareable URL, CSV Parsing & NCM Export
+// ---------------------------------------------------------------------------
+test('v5.1: validateCNPJ, formatCNPJ and formatCEP work accurately', () => {
+  assert.equal(LabCotaEngine.validateCNPJ('16.685.538/0001-17'), true);
+  assert.equal(LabCotaEngine.validateCNPJ('33000167000101'), true);
+  assert.equal(LabCotaEngine.validateCNPJ('16.685.538/0001-99'), false);
+  assert.equal(LabCotaEngine.validateCNPJ('11.111.111/1111-11'), false);
+  assert.equal(LabCotaEngine.validateCNPJ('12345'), false);
+  assert.equal(LabCotaEngine.formatCNPJ('16685538000117'), '16.685.538/0001-17');
+  assert.equal(LabCotaEngine.formatCEP('05508000'), '05508-000');
+  assert.equal(LabCotaEngine.formatCEP('0550'), '0550');
+});
+
+test('v5.1: encodeShareState / decodeShareState round-trip safely', () => {
+  const basket = [
+    { id: 'b1', itemId: 'reag-acn-hplc', qty: 3, selectedSupplierId: null, justification: 'Menor preço' },
+    { id: 'b2', isCustom: true, customName: 'Coluna C18', customSpec: '250x4.6mm', customUnit: 'un', customEstPrice: 2450, qty: 1 },
+  ];
+  const meta = { title: 'Projeto Piloto', researcher: 'Matheus', institution: 'USP', cep: '05508-000', agency: 'FAPESP', processNumber: '2026/01234-5', rubric: 'Custeio', budget: 15000 };
+  const token = LabCotaEngine.encodeShareState(basket, meta, 'fastest');
+  assert.ok(typeof token === 'string' && token.length > 10);
+  const decoded = LabCotaEngine.decodeShareState(token);
+  assert.ok(decoded);
+  assert.equal(decoded.activeScenario, 'fastest');
+  assert.equal(decoded.basket.length, 2);
+  assert.equal(decoded.basket[0].itemId, 'reag-acn-hplc');
+  assert.equal(decoded.basket[0].qty, 3);
+  assert.equal(decoded.basket[1].isCustom, true);
+  assert.equal(decoded.basket[1].customName, 'Coluna C18');
+  assert.equal(decoded.projectMeta.title, 'Projeto Piloto');
+  assert.equal(decoded.projectMeta.budget, 15000);
+  assert.equal(LabCotaEngine.decodeShareState('invalid!!!'), null);
+  assert.equal(LabCotaEngine.decodeShareState(''), null);
+});
+
+test('v5.1: parseCsvTextToLines strips BOM/header and preserves CAS + qty', () => {
+  const csv = '\uFEFFProduto;CAS;Quantidade\nAcetonitrila HPLC;75-05-8;4\nAgarose UltraPure;;2';
+  const out = LabCotaEngine.parseCsvTextToLines(csv);
+  assert.equal(out, 'Acetonitrila HPLC (75-05-8) - 4\nAgarose UltraPure - 2');
+
+  const commaCsv = 'Item,Qtd\n"Ponteira com filtro 200uL",3\nMetanol HPLC,1';
+  const out2 = LabCotaEngine.parseCsvTextToLines(commaCsv);
+  assert.equal(out2, 'Ponteira com filtro 200uL - 3\nMetanol HPLC - 1');
+});
+
+test('v5.1: createUserProduct stores NCM and exportComparativeCSV outputs it', () => {
+  const userProd = LabCotaEngine.createUserProduct({
+    name: 'Tolueno HPLC',
+    category: 'reagentes',
+    unit: 'Frasco 4 L',
+    cas: '108-88-3',
+    ncm: '2902.30.00',
+    controlled: 'PF',
+    offers: [{ customSupplierName: 'Lab SP', price: 420, leadDays: 4 }],
+  }, suppliers);
+  assert.equal(userProd.ncm, '2902.30.00');
+  assert.equal(userProd.controlled, 'PF');
+  const all = LabCotaEngine.getAllCatalogItems(items, [userProd]);
+  const basket = [{ id: 'b-tol', itemId: userProd.id, qty: 1, selectedSupplierId: null, justification: '' }];
+  const csv = LabCotaEngine.exportComparativeCSV(basket, all, suppliers, LabCotaEngine.createDefaultState().projectMeta, 'optimized');
+  assert.ok(csv.includes('2902.30.00'), 'CSV should output product NCM when present');
 });
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);

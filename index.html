@@ -3,8 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="LabCota — Loja e comparador de preços científicos para laboratórios no Brasil. Compare reagentes, biologia molecular, vidraria, insumos, equipamentos e serviços em 10 distribuidores e gere o Mapa de 3 Orçamentos para FAPESP, CNPq, CAPES e Lei 14.133.">
-  <title>LabCota — Compare Preços de Laboratório em 10 Distribuidores</title>
+  <meta name="description" content="LabCota — Comparador de cotações científicas para laboratórios no Brasil. Compare reagentes, biologia molecular, vidraria, insumos, equipamentos e serviços e gere o Mapa de 3 Orçamentos para FAPESP, CNPq, CAPES e Lei 14.133.">
+  <meta name="theme-color" content="#0B3B37">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="LabCota — Comparador de Cotações para Laboratórios">
+  <meta property="og:description" content="Monte listas de reagentes, compare 3 cenários com frete e cadeia fria e gere o Mapa de 3 Orçamentos pronto para FAPESP, CNPq e Lei 14.133.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%230B3B37'/%3E%3Cpath d='M11.2 6.5H16.8M12.2 6.5V11.3L7.8 18.8C7.2 19.8 7.9 21 9.1 21H18.9C20.1 21 20.8 19.8 20.2 18.8L15.8 11.3V6.5' stroke='%23FFFFFF' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M9.6 16.5H18.4' stroke='%235EEAD4' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>LabCota — Comparador de Cotações Científicas para Laboratórios</title>
   <link rel="stylesheet" href="./styles/main.css">
 </head>
 <body>
@@ -110,7 +115,10 @@
       <div class="container catalog-page-wrap">
         <!-- Ultra-compact 1-line Kit Banner (<= 60px desktop) -->
         <div class="kit-banner">
-          <h1 class="kit-banner-title">Compare preços de laboratório em 10 distribuidores</h1>
+          <div class="kit-banner-left">
+            <h1 class="kit-banner-title">Compare preços de laboratório em 10 distribuidores</h1>
+            <span class="ref-mode-pill" title="Os preços iniciais são de referência demonstrativa. Use 'Enviar no WhatsApp / E-mail' para solicitar propostas formais reais.">Beta · Preços ref.</span>
+          </div>
           <div class="kit-banner-right">
             <span class="kit-banner-label">Kits prontos:</span>
             <div id="protocol-kits-grid" class="protocol-pills"></div>
@@ -300,6 +308,7 @@
                   <div class="field">
                     <label for="project-cep" class="field-label">CEP de entrega</label>
                     <input type="text" id="project-cep" class="input tabular" placeholder="05508-000" inputmode="numeric" maxlength="9">
+                    <div id="project-cep-status" class="field-live-status" aria-live="polite"></div>
                   </div>
                   <div class="field">
                     <label for="project-agency" class="field-label">Agência / Regime</label>
@@ -350,7 +359,7 @@
                   <rect width="20" height="16" x="2" y="4" rx="2"/>
                   <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
                 </svg>
-                Enviar no WhatsApp / E-mail
+                Pedir Cotação Real (WhatsApp / E-mail)
               </button>
               <button type="button" id="quote-export-csv-btn" class="btn btn-secondary btn-block">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -361,7 +370,20 @@
                 </svg>
                 Baixar Planilha Excel (CSV)
               </button>
+              <button type="button" id="quote-share-btn" class="btn btn-ghost btn-block">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3"/>
+                  <circle cx="6" cy="12" r="3"/>
+                  <circle cx="18" cy="19" r="3"/>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                </svg>
+                Copiar link do orçamento
+              </button>
             </div>
+            <p class="summary-ref-note">
+              Valores do catálogo são referências demonstrativas. Use <strong>Pedir Cotação Real</strong> para enviar a lista ao seu fornecedor.
+            </p>
           </aside>
         </div>
       </div>
@@ -476,12 +498,20 @@
 
   <footer class="site-footer" role="contentinfo">
     <div class="container footer-inner">
-      <div class="footer-brand">
-        <strong>LabCota</strong>
-        <span>Loja e comparador de preços científicos para laboratórios</span>
+      <div class="footer-top-row">
+        <div class="footer-brand">
+          <strong>LabCota</strong>
+          <span>Comparador de cotações científicas para laboratórios no Brasil</span>
+        </div>
+        <nav class="footer-links" aria-label="Atalhos do rodapé">
+          <button type="button" class="footer-link-btn" data-tab="suppliers">Fornecedores</button>
+          <button type="button" class="footer-link-btn" data-tab="compliance">Guia FAPESP / Lei 14.133</button>
+          <button type="button" id="footer-become-supplier-btn" class="footer-link-btn">Credenciar distribuidora</button>
+          <a class="footer-link-btn" href="mailto:matheusjutino@gmail.com?subject=Feedback%20LabCota">Enviar feedback</a>
+        </nav>
       </div>
       <p class="footer-disclaimer">
-        Catálogo de referência demonstrativo: preços, estoques, prazos, CNPJs e distribuidores exibidos têm finalidade ilustrativa e de simulação acadêmica. Confirme propostas formais diretamente com cada fornecedor antes da aquisição.
+        Versão Beta com catálogo de referência demonstrativo: preços, estoques, prazos e CNPJs de exemplo servem para simular cenários e gerar o Mapa de 3 Orçamentos. Confirme propostas formais diretamente com cada distribuidor (consultas de CEP, CNPJ e NCM utilizam a BrasilAPI quando online).
       </p>
     </div>
   </footer>
@@ -665,12 +695,21 @@
                 <select id="np-controlled" class="select">
                   <option value="nenhum">Sem controle</option>
                   <option value="PF">Polícia Federal (PF)</option>
+                  <option value="EB">Exército Brasileiro (EB)</option>
                   <option value="ANVISA">ANVISA</option>
                 </select>
               </div>
-              <div class="field field-span-2">
+              <div class="field">
+                <label for="np-ncm" class="field-label">Código NCM (opcional)</label>
+                <div class="input-action-group">
+                  <input type="text" id="np-ncm" class="input tabular" placeholder="Ex.: 2926.90.91" maxlength="12">
+                  <button type="button" id="np-ncm-lookup-btn" class="btn btn-secondary btn-xs nowrap" title="Consultar NCM na BrasilAPI">Buscar</button>
+                </div>
+                <div id="np-ncm-status" class="field-live-status" aria-live="polite"></div>
+              </div>
+              <div class="field">
                 <label for="np-summary" class="field-label">Descrição curta (opcional)</label>
-                <input type="text" id="np-summary" class="input" placeholder="Ex.: Frasco âmbar com tampa PTFE para rotina analítica.">
+                <input type="text" id="np-summary" class="input" placeholder="Ex.: Frasco âmbar tampa PTFE.">
               </div>
             </div>
 
@@ -778,8 +817,17 @@
             placeholder="Acetonitrila HPLC - 4&#10;75-05-8 x2&#10;2x Ponteiras com filtro 10-200uL&#10;Agarose UltraPure; 1&#10;Tampão PBS 10x Estéril 1L - 2"
           ></textarea>
         </div>
-        <div class="modal-inline-actions">
+        <div class="modal-inline-actions paste-actions-row">
           <button type="button" id="paste-list-parse-btn" class="btn btn-secondary btn-sm">Identificar itens</button>
+          <input type="file" id="paste-file-input" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+          <button type="button" id="paste-file-btn" class="btn btn-ghost btn-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            Importar planilha (.CSV / .TXT)
+          </button>
         </div>
         <div id="paste-list-preview" class="paste-preview"></div>
       </div>
@@ -871,16 +919,16 @@
       </div>
       <form id="supplier-apply-form">
         <div class="modal-body">
-          <p class="modal-desc">Envie os dados básicos da sua empresa para avaliação de conformidade (registro demonstrativo local).</p>
+          <p class="modal-desc">Cadastre sua distribuidora para participar do piloto do LabCota. Informe o CNPJ para preencher e validar os dados automaticamente na Receita Federal.</p>
           <div class="form-stack">
-            <div class="field">
-              <label for="sup-company" class="field-label">Razão social / Nome fantasia *</label>
-              <input type="text" id="sup-company" class="input" required placeholder="Ex.: Química Analítica Brasil Ltda.">
-            </div>
             <div class="form-grid form-grid-2">
               <div class="field">
                 <label for="sup-cnpj" class="field-label">CNPJ *</label>
-                <input type="text" id="sup-cnpj" class="input tabular" required placeholder="00.000.000/0001-00">
+                <div class="input-action-group">
+                  <input type="text" id="sup-cnpj" class="input tabular" required placeholder="00.000.000/0001-00" maxlength="18" inputmode="numeric">
+                  <button type="button" id="sup-cnpj-lookup-btn" class="btn btn-secondary btn-xs nowrap">Consultar</button>
+                </div>
+                <div id="sup-cnpj-status" class="field-live-status" aria-live="polite"></div>
               </div>
               <div class="field">
                 <label for="sup-state" class="field-label">UF *</label>
@@ -902,6 +950,10 @@
                 </select>
               </div>
             </div>
+            <div class="field">
+              <label for="sup-company" class="field-label">Razão social / Nome fantasia *</label>
+              <input type="text" id="sup-company" class="input" required placeholder="Ex.: Química Analítica Brasil Ltda.">
+            </div>
             <div class="form-grid form-grid-2">
               <div class="field">
                 <label for="sup-email" class="field-label">E-mail comercial *</label>
@@ -913,14 +965,15 @@
               </div>
             </div>
             <div class="field">
-              <label for="sup-specialties" class="field-label">Linhas e certificações (PF, EB, RBC, etc.)</label>
+              <label for="sup-specialties" class="field-label">Linhas e certificações (PF, EB, RBC, cadeia fria, etc.)</label>
               <textarea id="sup-specialties" class="textarea" rows="3" placeholder="Ex.: Solventes HPLC, cadeia fria, calibração ISO 17025 / RBC..."></textarea>
             </div>
+            <div id="sup-apply-result" class="sup-apply-result" hidden aria-live="polite"></div>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
-          <button type="submit" class="btn btn-primary">Enviar solicitação</button>
+          <button type="button" class="btn btn-secondary" data-close-modal>Fechar</button>
+          <button type="submit" class="btn btn-primary">Registrar e preparar envio</button>
         </div>
       </form>
     </div>

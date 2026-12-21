@@ -390,6 +390,8 @@
   var pendingPasteItems = [];
   var lastClearedBasket = null;
   var rfqState = { supplierId: null, format: 'email' };
+  var lastSupplierApplicationText = '';
+  var lastCepLookup = '';
   var supplierFilters = { query: '', cert: 'all' };
   var activeModalEl = null;
   var lastFocusedEl = null;
@@ -718,6 +720,196 @@
         reject(err);
       }
     });
+  }
+
+  function fetchJsonWithTimeout(url, timeoutMs) {
+    var ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : 6000;
+    if (typeof fetch !== 'function') {
+      return Promise.reject(new Error('fetch_unavailable'));
+    }
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, ms) : null;
+    return fetch(url, controller ? { signal: controller.signal } : undefined)
+      .then(function (resp) {
+        if (timer) clearTimeout(timer);
+        if (!resp.ok) throw new Error('http_' + resp.status);
+        return resp.json();
+      })
+      .catch(function (err) {
+        if (timer) clearTimeout(timer);
+        throw err;
+      });
+  }
+
+  function renderSavedCepStatus() {
+    if (!dom.projectCepStatus) return;
+    var cepDigits = String((state.projectMeta && state.projectMeta.cep) || '').replace(/\D/g, '');
+    if (cepDigits.length === 8 && state.projectMeta.city && state.projectMeta.state) {
+      dom.projectCepStatus.textContent = '✓ ' + state.projectMeta.city + ' / ' + state.projectMeta.state + (state.projectMeta.neighborhood ? ' — ' + state.projectMeta.neighborhood : '');
+      dom.projectCepStatus.className = 'field-live-status is-ok';
+    }
+  }
+
+  function lookupCepBrasilApi(cepDigits) {
+    if (!cepDigits || cepDigits.length !== 8 || cepDigits === lastCepLookup) return;
+    lastCepLookup = cepDigits;
+    if (dom.projectCepStatus) {
+      dom.projectCepStatus.textContent = 'Consultando CEP...';
+      dom.projectCepStatus.className = 'field-live-status is-info';
+    }
+    fetchJsonWithTimeout('https://brasilapi.com.br/api/cep/v2/' + encodeURIComponent(cepDigits), 6000)
+      .then(function (res) {
+        if (!res || !res.city || !res.state) throw new Error('invalid_cep');
+        state.projectMeta.city = res.city;
+        state.projectMeta.state = res.state;
+        state.projectMeta.neighborhood = res.neighborhood || '';
+        persistState();
+        if (dom.projectCepStatus) {
+          dom.projectCepStatus.textContent = '✓ ' + res.city + ' / ' + res.state + (res.neighborhood ? ' — ' + res.neighborhood : '');
+          dom.projectCepStatus.className = 'field-live-status is-ok';
+        }
+        if (state.activeTab === 'quote') {
+          var sc = getScenarios();
+          renderQuoteWarnings(sc.warnings, sc.active);
+        }
+      })
+      .catch(function () {
+        lastCepLookup = '';
+        if (dom.projectCepStatus) {
+          dom.projectCepStatus.textContent = 'CEP não localizado online (usando estimativa padrão)';
+          dom.projectCepStatus.className = 'field-live-status is-muted';
+        }
+      });
+  }
+
+  function lookupCnpjBrasilApi(cnpjDigits) {
+    if (!engine.validateCNPJ || !engine.validateCNPJ(cnpjDigits)) {
+      if (dom.supCnpjStatus) {
+        dom.supCnpjStatus.textContent = 'Dígitos verificadores do CNPJ inválidos.';
+        dom.supCnpjStatus.className = 'field-live-status is-error';
+      }
+      showToast('Informe um CNPJ válido com 14 dígitos antes de consultar.', { type: 'warning' });
+      return;
+    }
+    if (dom.supCnpjStatus) {
+      dom.supCnpjStatus.textContent = 'Consultando Receita Federal (BrasilAPI)...';
+      dom.supCnpjStatus.className = 'field-live-status is-info';
+    }
+    fetchJsonWithTimeout('https://brasilapi.com.br/api/cnpj/v1/' + encodeURIComponent(cnpjDigits), 7000)
+      .then(function (res) {
+        if (!res || (!res.razao_social && !res.nome_fantasia)) throw new Error('invalid_cnpj');
+        var officialName = String(res.nome_fantasia || res.razao_social || '').trim();
+        if (dom.supCompany && officialName) dom.supCompany.value = officialName;
+        if (dom.supState && res.uf) {
+          var matched = Array.prototype.some.call(dom.supState.options, function (opt) { return opt.value === res.uf; });
+          if (matched) dom.supState.value = res.uf;
+        }
+        if (dom.supCnpjStatus) {
+          dom.supCnpjStatus.textContent = '✓ ' + (res.descricao_situacao_cadastral || 'Ativa') + ' (Receita Federal) — ' + (res.municipio || '') + '/' + (res.uf || '');
+          dom.supCnpjStatus.className = 'field-live-status is-ok';
+        }
+        showToast('Dados preenchidos automaticamente pela Receita Federal.', { type: 'success', duration: 2800 });
+      })
+      .catch(function () {
+        if (dom.supCnpjStatus) {
+          dom.supCnpjStatus.textContent = 'CNPJ matematicamente válido (consulta online indisponível no momento).';
+          dom.supCnpjStatus.className = 'field-live-status is-info';
+        }
+      });
+  }
+
+  function lookupNcmBrasilApi(rawQuery) {
+    var q = String(rawQuery || '').trim();
+    if (!q) {
+      if (dom.npNcmStatus) {
+        dom.npNcmStatus.textContent = 'Digite um nome de produto ou dígitos do NCM para buscar.';
+        dom.npNcmStatus.className = 'field-live-status is-muted';
+      }
+      return;
+    }
+    if (dom.npNcmStatus) {
+      dom.npNcmStatus.textContent = 'Consultando NCM na BrasilAPI...';
+      dom.npNcmStatus.className = 'field-live-status is-info';
+    }
+    fetchJsonWithTimeout('https://brasilapi.com.br/api/ncm/v1?search=' + encodeURIComponent(q), 6500)
+      .then(function (res) {
+        if (Array.isArray(res) && res.length > 0 && res[0].codigo) {
+          if (dom.npNcm) dom.npNcm.value = res[0].codigo;
+          if (dom.npNcmStatus) {
+            dom.npNcmStatus.textContent = '✓ ' + res[0].codigo + ' — ' + String(res[0].descricao || '').slice(0, 68);
+            dom.npNcmStatus.className = 'field-live-status is-ok';
+          }
+        } else {
+          if (dom.npNcmStatus) {
+            dom.npNcmStatus.textContent = 'Nenhum NCM encontrado — deixe em branco se preferir.';
+            dom.npNcmStatus.className = 'field-live-status is-muted';
+          }
+        }
+      })
+      .catch(function () {
+        if (dom.npNcmStatus) {
+          dom.npNcmStatus.textContent = 'Consulta NCM indisponível online no momento.';
+          dom.npNcmStatus.className = 'field-live-status is-muted';
+        }
+      });
+  }
+
+  function copyShareableQuoteLink() {
+    if (!state.basket.length) {
+      showToast('Adicione itens ao orçamento antes de copiar o link.', { type: 'warning' });
+      return;
+    }
+    if (!engine.encodeShareState) return;
+    var token = engine.encodeShareState(state.basket, state.projectMeta, state.activeScenario);
+    var base = window.location.protocol === 'file:'
+      ? 'https://justissim0.github.io/labcota/'
+      : (window.location.origin + window.location.pathname);
+    var shareUrl = base + '?c=' + token;
+    copyToClipboard(shareUrl).then(function () {
+      showToast('Link do orçamento copiado! Compartilhe com colegas ou orientador.', { type: 'success', duration: 3600 });
+    }).catch(function () {
+      showToast('Não foi possível copiar o link automaticamente.', { type: 'warning' });
+    });
+  }
+
+  function handlePasteFileUpload(e) {
+    var file = e.target && e.target.files ? e.target.files[0] : null;
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || '');
+      var converted = engine.parseCsvTextToLines ? engine.parseCsvTextToLines(text) : text;
+      if (dom.pasteListInput) dom.pasteListInput.value = converted;
+      if (dom.pasteListConfirmBtn) dom.pasteListConfirmBtn.disabled = !converted.trim();
+      parsePasteList();
+      showToast('Arquivo "' + file.name + '" importado.', { type: 'success', duration: 2800 });
+    };
+    reader.onerror = function () {
+      showToast('Não foi possível ler o arquivo selecionado.', { type: 'warning' });
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  function loadSharedQuoteFromUrl() {
+    try {
+      if (typeof URLSearchParams !== 'function' || !window.location.search) return 0;
+      var params = new URLSearchParams(window.location.search);
+      var token = params.get('c');
+      if (!token || !engine.decodeShareState) return 0;
+      var decoded = engine.decodeShareState(token);
+      if (!decoded || !decoded.basket.length) return 0;
+      state.basket = decoded.basket;
+      state.projectMeta = Object.assign({}, state.projectMeta, decoded.projectMeta);
+      state.activeScenario = decoded.activeScenario || 'optimized';
+      state.activeTab = 'quote';
+      persistState();
+      try {
+        window.history.replaceState(null, '', window.location.pathname);
+      } catch (_) {}
+      return decoded.basket.length;
+    } catch (_) {
+      return 0;
+    }
   }
 
   // ==================== NAVEGAÇÃO & HEADER ====================
@@ -1313,7 +1505,7 @@
     if (dom.quoteActiveWorkspace) dom.quoteActiveWorkspace.hidden = empty;
 
     renderScenarioCards(sc);
-    renderQuoteWarnings(sc.warnings);
+    renderQuoteWarnings(sc.warnings, sc.active);
     renderQuoteItems(sc.active);
     renderComparativeMap(sc.activeKey);
     renderSupplierBreakdown(sc.active);
@@ -1332,7 +1524,7 @@
     var coldVal = Number(activeScenario.coldChain) || 0;
     var savNet = Number(activeScenario.savingsVsAvg) || 0;
     var savItems = activeScenario.lines.reduce(function (acc, l) {
-      return acc + (Number(l.savings) || 0);
+      return acc + (Number(l.lineSavings !== undefined ? l.lineSavings : l.savings) || 0);
     }, 0);
 
     dom.quoteTotalsPanel.innerHTML =
@@ -1399,15 +1591,33 @@
     }).join('');
   }
 
-  function renderQuoteWarnings(warnings) {
+  function renderQuoteWarnings(warnings, activeScenario) {
     if (!dom.quoteWarnings) return;
-    if (state.basket.length === 0 || !warnings.length) {
+    var list = Array.isArray(warnings) ? warnings.slice() : [];
+    var destUf = state.projectMeta && state.projectMeta.state ? String(state.projectMeta.state).toUpperCase() : '';
+    if (destUf && activeScenario && Array.isArray(activeScenario.supplierBreakdown)) {
+      var outStates = [];
+      activeScenario.supplierBreakdown.forEach(function (b) {
+        var sup = resolveSupplier(b.supplierId, b);
+        if (sup && sup.state && String(sup.state).toUpperCase() !== destUf && outStates.indexOf(sup.state) === -1) {
+          outStates.push(sup.state);
+        }
+      });
+      if (outStates.length > 0) {
+        list.push({
+          severity: 'info',
+          title: 'Compra interestadual (' + outStates.join(', ') + ' → ' + destUf + ')',
+          message: 'Confirme frete regional e eventual incidência de ICMS-ST / DIFAL diretamente com o fornecedor antes de emitir a nota.'
+        });
+      }
+    }
+    if (state.basket.length === 0 || !list.length) {
       dom.quoteWarnings.innerHTML = '';
       dom.quoteWarnings.hidden = true;
       return;
     }
     dom.quoteWarnings.hidden = false;
-    dom.quoteWarnings.innerHTML = warnings.map(function (w) {
+    dom.quoteWarnings.innerHTML = list.map(function (w) {
       var cls = w.severity === 'danger' ? 'alert-danger' : (w.severity === 'info' ? 'alert-info' : 'alert-warning');
       return '<div class="alert ' + cls + '" role="status">' +
         '<div><span class="alert-title">' + escapeHtml(w.title) + ':</span> ' + escapeHtml(w.message) + '</div>' +
@@ -1430,7 +1640,7 @@
       var isKnownJust = !entry.justification || JUSTIFICATION_OPTIONS.indexOf(entry.justification) !== -1;
       var selectedJust = !entry.justification ? '' : (isKnownJust ? entry.justification : 'Outro');
       var justHtml =
-        '<div class="field">' +
+        '<div class="field quote-field-just">' +
           '<label class="field-label">Justificativa</label>' +
           '<select class="select" data-action="basket-just-select" data-basket-id="' + escapeHtml(entry.id) + '">' +
             '<option value="">Automática / padrão</option>' +
@@ -1464,7 +1674,7 @@
             '</div>' +
           '</div>' +
           qtyHtml +
-          '<div class="field">' +
+          '<div class="field quote-field-supplier">' +
             '<label class="field-label">Fornecedor</label>' +
             '<span class="badge badge-neutral" style="align-self:flex-start;">Cotação externa</span>' +
           '</div>' +
@@ -1473,7 +1683,7 @@
             '<div class="quote-item-total-main">' + escapeHtml(engine.formatBRL(total)) + '</div>' +
             '<div class="quote-item-total-sub">' + escapeHtml(engine.formatBRL(unitPrice)) + ' / ' + escapeHtml(entry.customUnit || 'un') + '</div>' +
           '</div>' +
-          '<button type="button" class="btn btn-danger-ghost btn-xs" data-action="basket-remove" data-basket-id="' + escapeHtml(entry.id) + '">Remover</button>' +
+          '<button type="button" class="btn btn-danger-ghost btn-xs quote-item-remove" data-action="basket-remove" data-basket-id="' + escapeHtml(entry.id) + '">Remover</button>' +
         '</div>';
       }
 
@@ -1511,7 +1721,7 @@
           '</div>' +
         '</div>' +
         qtyHtml +
-        '<div class="field">' +
+        '<div class="field quote-field-supplier">' +
           '<label class="field-label">Fornecedor / marca</label>' +
           '<select class="select" data-action="basket-supplier" data-basket-id="' + escapeHtml(entry.id) + '">' + supOpts + '</select>' +
         '</div>' +
@@ -1520,7 +1730,7 @@
           '<div class="quote-item-total-main">' + escapeHtml(engine.formatBRL(line.lineTotal || 0)) + '</div>' +
           '<div class="quote-item-total-sub">' + escapeHtml(engine.formatBRL(line.unitPrice || 0)) + ' / ' + escapeHtml(item.unit) + '</div>' +
         '</div>' +
-        '<button type="button" class="btn btn-danger-ghost btn-xs" data-action="basket-remove" data-basket-id="' + escapeHtml(entry.id) + '">Remover</button>' +
+        '<button type="button" class="btn btn-danger-ghost btn-xs quote-item-remove" data-action="basket-remove" data-basket-id="' + escapeHtml(entry.id) + '">Remover</button>' +
       '</div>';
     }).join('');
   }
@@ -1579,13 +1789,13 @@
           : (off.inStock ? 'Estoque' : 'Encomenda');
         var lineTotal = off.price * r.qty;
         return '<td class="' + (chosen ? 'cell-chosen' : '') + '">' +
-          '<div class="cell-supplier"><span class="nowrap">' + escapeHtml(supName) +
+          '<div class="cell-supplier">' + escapeHtml(supName) +
             (chosen ? ' <span class="badge badge-primary">Escolhido</span>' : '') +
-          '</span></div>' +
-          (cnpjText ? '<div class="cell-detail tabular nowrap">' + escapeHtml(cnpjText) + '</div>' : '') +
+          '</div>' +
+          (cnpjText ? '<div class="cell-detail tabular">' + escapeHtml(cnpjText) + '</div>' : '') +
           '<div class="cell-price nowrap">' + escapeHtml(engine.formatBRL(off.price)) + '/un</div>' +
-          '<div class="cell-detail tabular">Total: <span class="nowrap">' + escapeHtml(engine.formatBRL(lineTotal)) + '</span> · <span class="nowrap">' + duHtml(off.leadDays) + '</span></div>' +
-          '<div class="cell-detail">' + escapeHtml(off.brand || '') + (valText ? ' · <span class="nowrap">' + escapeHtml(valText) + '</span>' : '') + ' · ' + escapeHtml(stockText) + '</div>' +
+          '<div class="cell-detail tabular">Total: <span class="nowrap">' + escapeHtml(engine.formatBRL(lineTotal)) + '</span> · ' + duHtml(off.leadDays) + '</div>' +
+          '<div class="cell-detail">' + escapeHtml(off.brand || '') + (valText ? ' · ' + escapeHtml(valText) : '') + ' · ' + escapeHtml(stockText) + '</div>' +
         '</td>';
       }).join('');
 
@@ -1595,7 +1805,7 @@
         '<td class="num" style="color:' + (sav > 0 ? 'var(--success)' : (sav < 0 ? 'var(--warning)' : 'var(--ink-muted)')) + ';font-weight:600;">' +
           (sav > 0 ? escapeHtml(engine.formatBRL(sav)) : (sav < 0 ? '−' + escapeHtml(engine.formatBRL(Math.abs(sav))) : '—')) +
         '</td>' +
-        '<td>' + escapeHtml(r.justification || sc.label) + '</td>' +
+        '<td class="cell-just">' + escapeHtml(r.justification || sc.label) + '</td>' +
       '</tr>';
     }).join('');
 
@@ -2158,6 +2368,7 @@
       unit: unit,
       grade: dom.npGrade ? dom.npGrade.value.trim() : '',
       cas: dom.npCas ? dom.npCas.value.trim() : '',
+      ncm: dom.npNcm ? dom.npNcm.value.trim() : '',
       storage: dom.npStorage ? dom.npStorage.value : 'ambiente',
       controlled: dom.npControlled ? dom.npControlled.value : 'nenhum',
       summary: dom.npSummary ? dom.npSummary.value.trim() : '',
@@ -2173,6 +2384,7 @@
     persistState();
 
     if (dom.newProductForm) dom.newProductForm.reset();
+    if (dom.npNcmStatus) dom.npNcmStatus.textContent = '';
     closeModal('modal-new-product');
 
     populateCatalogFilters();
@@ -2386,7 +2598,8 @@
     var sup = resolveSupplier(active.supplierId, active);
     var missingMeta = Array.isArray(active.missingMeta) ? active.missingMeta : [];
     var waPhone = sup.contactWhatsapp || sup.contactPhone || '';
-    var mailtoHref = 'mailto:' + encodeURIComponent(sup.contactEmail || '') +
+    var isDemoContact = /exemplo\.br|90000-10/i.test((sup.contactEmail || '') + ' ' + waPhone);
+    var mailtoHref = 'mailto:' + encodeURIComponent(isDemoContact ? '' : (sup.contactEmail || '')) +
       '?subject=' + encodeURIComponent(active.emailSubject || '') +
       '&body=' + encodeURIComponent(active.emailBody || '');
 
@@ -2398,17 +2611,29 @@
         '</div>'
       : '';
 
+    var realTargetHtml = isEmail
+      ? '<div class="rfq-real-target-bar">' +
+          '<label class="field-label" for="rfq-real-email-input" style="margin:0;white-space:nowrap;">Enviar para fornecedor real:</label>' +
+          '<input id="rfq-real-email-input" type="email" class="input" placeholder="vendas@distribuidora.com.br (opcional)" value="' + escapeHtml(isDemoContact ? '' : (sup.contactEmail || '')) + '">' +
+          '<button type="button" class="btn btn-primary btn-xs nowrap" data-action="rfq-open-real-email">Abrir no e-mail</button>' +
+        '</div>'
+      : '<div class="rfq-real-target-bar">' +
+          '<label class="field-label" for="rfq-real-wa-input" style="margin:0;white-space:nowrap;">WhatsApp do vendedor real:</label>' +
+          '<input id="rfq-real-wa-input" type="tel" class="input tabular" inputmode="numeric" placeholder="(11) 99999-0000 (com DDD)" value="' + escapeHtml(isDemoContact ? '' : waPhone) + '">' +
+          '<button type="button" class="btn btn-primary btn-xs nowrap" data-action="rfq-open-whatsapp">Abrir no WhatsApp</button>' +
+        '</div>';
+
     var contactChipHtml = isEmail
-      ? '<span class="rfq-contact-chip">' + escapeHtml(sup.contactEmail || 'E-mail não informado') + ' · <span class="nowrap">Est. ' + escapeHtml(engine.formatBRL(active.estimatedTotal)) + ' (c/ frete)</span></span>'
-      : '<span class="rfq-contact-chip tabular"><span class="nowrap">WhatsApp: ' + escapeHtml(waPhone || 'Não informado') + '</span> · <span class="nowrap">Est. ' + escapeHtml(engine.formatBRL(active.estimatedTotal)) + ' (c/ frete)</span></span>' +
-        (waPhone ? '<button type="button" class="btn btn-secondary btn-xs nowrap" data-action="rfq-copy-phone" data-phone="' + escapeHtml(waPhone) + '">Copiar número</button>' : '');
+      ? '<span class="rfq-contact-chip">' + (isDemoContact ? 'Fornecedor de referência' : escapeHtml(sup.contactEmail || 'E-mail não informado')) + ' · <span class="nowrap">Est. ' + escapeHtml(engine.formatBRL(active.estimatedTotal)) + ' (c/ frete)</span></span>'
+      : '<span class="rfq-contact-chip tabular"><span class="nowrap">' + (isDemoContact ? 'Contato ilustrativo' : 'WhatsApp: ' + escapeHtml(waPhone || 'Não informado')) + '</span> · <span class="nowrap">Est. ' + escapeHtml(engine.formatBRL(active.estimatedTotal)) + ' (c/ frete)</span></span>' +
+        (waPhone && !isDemoContact ? '<button type="button" class="btn btn-secondary btn-xs nowrap" data-action="rfq-copy-phone" data-phone="' + escapeHtml(waPhone) + '">Copiar número</button>' : '');
 
     var subjectRowHtml = isEmail
       ? '<div class="rfq-subject-row">' +
           '<label class="field-label" for="rfq-subject-input" style="margin:0;white-space:nowrap;">Assunto:</label>' +
           '<input id="rfq-subject-input" type="text" class="input" readonly value="' + escapeHtml(active.emailSubject || '') + '" data-rfq-subject-buffer>' +
           '<button type="button" class="btn btn-secondary btn-xs nowrap" data-action="rfq-copy-subject">Copiar assunto</button>' +
-          (sup.contactEmail ? '<a class="btn btn-secondary btn-xs nowrap" href="' + escapeHtml(mailtoHref) + '">Abrir no e-mail</a>' : '') +
+          (!isDemoContact && sup.contactEmail ? '<a class="btn btn-secondary btn-xs nowrap" href="' + escapeHtml(mailtoHref) + '">Abrir no e-mail</a>' : '') +
         '</div>'
       : '';
 
@@ -2431,11 +2656,12 @@
         '</div>' +
         '<div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">' +
           contactChipHtml +
-          '<button type="button" class="btn btn-primary btn-xs nowrap" data-action="rfq-copy">' + (isEmail ? 'Copiar corpo' : 'Copiar mensagem') + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-xs nowrap" data-action="rfq-copy">' + (isEmail ? 'Copiar corpo' : 'Copiar mensagem') + '</button>' +
         '</div>' +
       '</div>' +
+      realTargetHtml +
       subjectRowHtml +
-      '<textarea class="rfq-output" rows="15" readonly data-rfq-copy-buffer>' + escapeHtml(content) + '</textarea>';
+      '<textarea class="rfq-output" rows="14" readonly data-rfq-copy-buffer>' + escapeHtml(content) + '</textarea>';
   }
 
   function openPrintMapModal() {
@@ -2765,7 +2991,14 @@
     if (dom.quoteExportCsvBtn) dom.quoteExportCsvBtn.addEventListener('click', exportCsv);
     if (dom.quoteRfqBtn) dom.quoteRfqBtn.addEventListener('click', openRfqModal);
     if (dom.quotePrintBtn) dom.quotePrintBtn.addEventListener('click', openPrintMapModal);
+    if (dom.quoteShareBtn) dom.quoteShareBtn.addEventListener('click', copyShareableQuoteLink);
     if (dom.triggerPrintBtn) dom.triggerPrintBtn.addEventListener('click', function () { window.print(); });
+    if (dom.footerBecomeSupplierBtn) {
+      dom.footerBecomeSupplierBtn.addEventListener('click', function () {
+        if (dom.supApplyResult) dom.supApplyResult.hidden = true;
+        openModal('modal-supplier-apply');
+      });
+    }
 
     [
       [dom.projectTitle, 'title', false],
@@ -2780,6 +3013,26 @@
       if (!cfg[0]) return;
       var evt = cfg[0].tagName === 'SELECT' ? 'change' : 'input';
       cfg[0].addEventListener(evt, function () {
+        if (cfg[1] === 'cep') {
+          var formattedCep = engine.formatCEP ? engine.formatCEP(cfg[0].value) : cfg[0].value;
+          cfg[0].value = formattedCep;
+          state.projectMeta.cep = formattedCep;
+          persistState();
+          var cepDigits = formattedCep.replace(/\D/g, '');
+          if (cepDigits.length === 8) {
+            lookupCepBrasilApi(cepDigits);
+          } else {
+            state.projectMeta.city = '';
+            state.projectMeta.state = '';
+            state.projectMeta.neighborhood = '';
+            lastCepLookup = '';
+            if (dom.projectCepStatus) {
+              dom.projectCepStatus.textContent = '';
+              dom.projectCepStatus.className = 'field-live-status';
+            }
+          }
+          return;
+        }
         state.projectMeta[cfg[1]] = cfg[2] ? normalizeBudget(cfg[0].value) : cfg[0].value;
         persistState();
         if (state.activeTab === 'compliance' && (cfg[1] === 'budget' || cfg[1] === 'agency')) {
@@ -2787,6 +3040,13 @@
         }
       });
     });
+
+    if (dom.npNcmLookupBtn) {
+      dom.npNcmLookupBtn.addEventListener('click', function () {
+        var rawQuery = (dom.npNcm ? dom.npNcm.value.trim() : '') || (dom.npName ? dom.npName.value.trim() : '');
+        lookupNcmBrasilApi(rawQuery);
+      });
+    }
 
     if (dom.compareGoQuoteBtn) {
       dom.compareGoQuoteBtn.addEventListener('click', function () {
@@ -2808,11 +3068,21 @@
       });
     }
     if (dom.openBecomeSupplierBtn) {
-      dom.openBecomeSupplierBtn.addEventListener('click', function () { openModal('modal-supplier-apply'); });
+      dom.openBecomeSupplierBtn.addEventListener('click', function () {
+        if (dom.supApplyResult) dom.supApplyResult.hidden = true;
+        openModal('modal-supplier-apply');
+      });
     }
 
     if (dom.pasteListParseBtn) dom.pasteListParseBtn.addEventListener('click', parsePasteList);
     if (dom.pasteListConfirmBtn) dom.pasteListConfirmBtn.addEventListener('click', confirmPasteImport);
+    if (dom.pasteFileBtn && dom.pasteFileInput) {
+      dom.pasteFileBtn.addEventListener('click', function () {
+        dom.pasteFileInput.value = '';
+        dom.pasteFileInput.click();
+      });
+      dom.pasteFileInput.addEventListener('change', handlePasteFileUpload);
+    }
     if (dom.pasteListInput) {
       dom.pasteListInput.addEventListener('input', function () {
         pendingPasteItems = [];
@@ -2852,6 +3122,34 @@
       });
     }
 
+    if (dom.supCnpj) {
+      dom.supCnpj.addEventListener('input', function () {
+        dom.supCnpj.value = engine.formatCNPJ ? engine.formatCNPJ(dom.supCnpj.value) : dom.supCnpj.value;
+        var digits = dom.supCnpj.value.replace(/\D/g, '');
+        if (dom.supCnpjStatus) {
+          if (digits.length === 14) {
+            if (engine.validateCNPJ && !engine.validateCNPJ(digits)) {
+              dom.supCnpjStatus.textContent = 'Dígitos verificadores do CNPJ inválidos.';
+              dom.supCnpjStatus.className = 'field-live-status is-error';
+            } else {
+              dom.supCnpjStatus.textContent = 'CNPJ válido. Clique em Consultar para preencher via Receita Federal.';
+              dom.supCnpjStatus.className = 'field-live-status is-info';
+            }
+          } else {
+            dom.supCnpjStatus.textContent = '';
+            dom.supCnpjStatus.className = 'field-live-status';
+          }
+        }
+      });
+    }
+
+    if (dom.supCnpjLookupBtn) {
+      dom.supCnpjLookupBtn.addEventListener('click', function () {
+        var digits = dom.supCnpj ? dom.supCnpj.value.replace(/\D/g, '') : '';
+        lookupCnpjBrasilApi(digits);
+      });
+    }
+
     if (dom.supplierApplyForm) {
       dom.supplierApplyForm.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -2860,13 +3158,16 @@
         var email = dom.supEmail ? dom.supEmail.value.trim() : '';
         var phone = dom.supPhone ? dom.supPhone.value.trim() : '';
         var uf = dom.supState ? dom.supState.value.trim() : '';
+        var specialties = dom.supSpecialties ? dom.supSpecialties.value.trim() : '';
 
         if (!company || !email || !phone || !uf) {
           showToast('Preencha todos os campos obrigatórios.', { type: 'warning' });
           return;
         }
-        if (cnpj.replace(/\D/g, '').length < 14) {
-          showToast('Informe um CNPJ válido com 14 dígitos.', { type: 'warning' });
+        var cnpjDigits = cnpj.replace(/\D/g, '');
+        if (engine.validateCNPJ ? !engine.validateCNPJ(cnpjDigits) : cnpjDigits.length !== 14) {
+          showToast('Informe um CNPJ válido (14 dígitos com verificador válido).', { type: 'warning' });
+          if (dom.supCnpj) dom.supCnpj.focus();
           return;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -2874,9 +3175,47 @@
           return;
         }
 
-        dom.supplierApplyForm.reset();
-        closeModal('modal-supplier-apply');
-        showToast('Solicitação de "' + company + '" registrada! Retorno demonstrativo para ' + email + '.', {
+        var record = {
+          company: company,
+          cnpj: engine.formatCNPJ ? engine.formatCNPJ(cnpjDigits) : cnpj,
+          uf: uf,
+          email: email,
+          phone: phone,
+          specialties: specialties || 'Não informadas',
+          submittedAt: new Date().toISOString()
+        };
+        try {
+          var prev = JSON.parse(localStorage.getItem('labcota_supplier_applications_v1') || '[]');
+          if (!Array.isArray(prev)) prev = [];
+          prev.unshift(record);
+          localStorage.setItem('labcota_supplier_applications_v1', JSON.stringify(prev.slice(0, 20)));
+        } catch (_) {}
+
+        var summaryText =
+          'Solicitação de Credenciamento — LabCota\n' +
+          'Empresa: ' + record.company + '\n' +
+          'CNPJ: ' + record.cnpj + '\n' +
+          'UF: ' + record.uf + '\n' +
+          'E-mail comercial: ' + record.email + '\n' +
+          'Telefone / WhatsApp: ' + record.phone + '\n' +
+          'Linhas e certificações: ' + record.specialties;
+        lastSupplierApplicationText = summaryText;
+
+        var mailto = 'mailto:matheusjutino@gmail.com?subject=' +
+          encodeURIComponent('[LabCota] Credenciamento de Distribuidora — ' + record.company) +
+          '&body=' + encodeURIComponent(summaryText);
+
+        if (dom.supApplyResult) {
+          dom.supApplyResult.innerHTML =
+            '<div class="sup-apply-result-title">Dados validados e prontos para envio</div>' +
+            '<p class="sup-apply-result-desc">Clique abaixo para encaminhar a ficha por e-mail para a equipe do LabCota ou copie o resumo para enviar no WhatsApp.</p>' +
+            '<div class="sup-apply-result-actions">' +
+              '<a class="btn btn-primary btn-xs" href="' + escapeHtml(mailto) + '">Enviar por e-mail ao LabCota</a>' +
+              '<button type="button" class="btn btn-secondary btn-xs" data-action="sup-copy-application">Copiar resumo</button>' +
+            '</div>';
+          dom.supApplyResult.hidden = false;
+        }
+        showToast('Ficha de "' + company + '" validada! Envie por e-mail ou copie o resumo abaixo.', {
           type: 'success',
           duration: 5500
         });
@@ -3087,6 +3426,39 @@
         }).catch(function () {
           showToast('Não foi possível copiar o número.', { type: 'warning' });
         });
+      } else if (action === 'rfq-open-whatsapp') {
+        var waBuf = dom.modalRfqBody ? dom.modalRfqBody.querySelector('[data-rfq-copy-buffer]') : null;
+        var waInput = dom.modalRfqBody ? dom.modalRfqBody.querySelector('#rfq-real-wa-input') : null;
+        var waDigits = waInput ? String(waInput.value || '').replace(/\D/g, '') : '';
+        if (waDigits.length < 10) {
+          showToast('Informe o WhatsApp do vendedor com DDD (mín. 10 dígitos).', { type: 'warning' });
+          if (waInput) waInput.focus();
+          return;
+        }
+        if (waDigits.indexOf('55') !== 0) waDigits = '55' + waDigits;
+        var waUrl = 'https://wa.me/' + waDigits + '?text=' + encodeURIComponent(waBuf ? waBuf.value : '');
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      } else if (action === 'rfq-open-real-email') {
+        var emBuf = dom.modalRfqBody ? dom.modalRfqBody.querySelector('[data-rfq-copy-buffer]') : null;
+        var emSubj = dom.modalRfqBody ? dom.modalRfqBody.querySelector('[data-rfq-subject-buffer]') : null;
+        var emInput = dom.modalRfqBody ? dom.modalRfqBody.querySelector('#rfq-real-email-input') : null;
+        var emTo = emInput ? String(emInput.value || '').trim() : '';
+        if (emTo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emTo)) {
+          showToast('Informe um e-mail de destinatário válido.', { type: 'warning' });
+          if (emInput) emInput.focus();
+          return;
+        }
+        var emHref = 'mailto:' + encodeURIComponent(emTo) +
+          '?subject=' + encodeURIComponent(emSubj ? emSubj.value : '') +
+          '&body=' + encodeURIComponent(emBuf ? emBuf.value : '');
+        window.location.href = emHref;
+      } else if (action === 'sup-copy-application') {
+        if (!lastSupplierApplicationText) return;
+        copyToClipboard(lastSupplierApplicationText).then(function () {
+          showToast('Resumo do credenciamento copiado!', { type: 'success', duration: 2400 });
+        }).catch(function () {
+          showToast('Não foi possível copiar o resumo automaticamente.', { type: 'warning' });
+        });
       }
     });
 
@@ -3245,6 +3617,7 @@
       projectResearcher: 'project-researcher',
       projectInstitution: 'project-institution',
       projectCep: 'project-cep',
+      projectCepStatus: 'project-cep-status',
       projectAgency: 'project-agency',
       projectProcess: 'project-process',
       projectRubric: 'project-rubric',
@@ -3252,6 +3625,8 @@
       quotePrintBtn: 'quote-print-btn',
       quoteRfqBtn: 'quote-rfq-btn',
       quoteExportCsvBtn: 'quote-export-csv-btn',
+      quoteShareBtn: 'quote-share-btn',
+      footerBecomeSupplierBtn: 'footer-become-supplier-btn',
       supplierSearch: 'supplier-search',
       supplierCertFilter: 'supplier-cert-filter',
       openBecomeSupplierBtn: 'open-become-supplier-btn',
@@ -3271,11 +3646,16 @@
       npUnit: 'np-unit',
       npGrade: 'np-grade',
       npCas: 'np-cas',
+      npNcm: 'np-ncm',
+      npNcmLookupBtn: 'np-ncm-lookup-btn',
+      npNcmStatus: 'np-ncm-status',
       npStorage: 'np-storage',
       npControlled: 'np-controlled',
       npSummary: 'np-summary',
       npPrice1: 'np-price1',
       pasteListInput: 'paste-list-input',
+      pasteFileInput: 'paste-file-input',
+      pasteFileBtn: 'paste-file-btn',
       pasteListPreview: 'paste-list-preview',
       pasteListParseBtn: 'paste-list-parse-btn',
       pasteListConfirmBtn: 'paste-list-confirm-btn',
@@ -3291,6 +3671,9 @@
       supplierApplyForm: 'supplier-apply-form',
       supCompany: 'sup-company',
       supCnpj: 'sup-cnpj',
+      supCnpjLookupBtn: 'sup-cnpj-lookup-btn',
+      supCnpjStatus: 'sup-cnpj-status',
+      supApplyResult: 'sup-apply-result',
       supEmail: 'sup-email',
       supPhone: 'sup-phone',
       supState: 'sup-state',
@@ -3336,13 +3719,21 @@
 
     state = engine.loadState();
     if (!Array.isArray(state.userProducts)) state.userProducts = [];
+    var sharedCount = loadSharedQuoteFromUrl();
 
     populateCatalogFilters();
     populateSupplierDatalist();
     bindEvents();
     updateHeaderBadges();
     renderCatalogView();
+    renderSavedCepStatus();
     setActiveTab(state.activeTab || 'catalog');
+    if (sharedCount > 0) {
+      showToast('Orçamento compartilhado carregado (' + sharedCount + (sharedCount === 1 ? ' item).' : ' itens).'), {
+        type: 'success',
+        duration: 4500
+      });
+    }
   }
 
   window.LabCotaApp = {

@@ -854,6 +854,7 @@
       return {
         basketId: line.basketId, itemId: line.itemId, isCustom: false, name: line.name,
         cas: item ? item.cas || null : null, catalogCode: item ? item.catalogCode || null : null,
+        ncm: item ? item.ncm || null : null,
         grade: item ? item.grade || '' : '', category: item ? item.category || '' : '', totalOffers,
         unit: line.unit, qty: line.qty, storage: item ? item.storage || 'na' : 'na',
         controlled: item ? item.controlled || 'nenhum' : 'nenhum', offers: slots, chosenIndex,
@@ -1046,7 +1047,7 @@
           ? [r.chosenOffer.brand, r.chosenOffer.sku ? `SKU ${r.chosenOffer.sku}` : ''].filter(Boolean).join(' / ')
           : '';
         return [
-          r.name, r.cas || '', r.catalogCode || '', r.grade || '', 'A confirmar', r.qty, r.unit,
+          r.name, r.cas || '', r.catalogCode || '', r.grade || '', r.ncm || 'A confirmar', r.qty, r.unit,
           supName(o0), supCnpj(o0), o0 ? decBR(o0.price) : '', validDays(o0),
           supName(o1), supCnpj(o1), o1 ? decBR(o1.price) : '', validDays(o1),
           supName(o2), supCnpj(o2), o2 ? decBR(o2.price) : '', validDays(o2),
@@ -1220,6 +1221,8 @@
     }
     if (cas) tagSet.add(cas.toLowerCase());
 
+    const ncm = String(p.ncm || '').replace(/[^\d.]/g, '').trim() || null;
+
     return {
       id,
       isUserProduct: true,
@@ -1231,6 +1234,7 @@
       unit,
       grade,
       cas,
+      ncm,
       catalogCode,
       storage,
       controlled,
@@ -1260,11 +1264,193 @@
     }));
   }
 
+  /** 16. Validação real de CNPJ (algoritmo módulo 11 oficial da Receita Federal). */
+  function validateCNPJ(input) {
+    const digits = String(input || '').replace(/\D/g, '');
+    if (digits.length !== 14) return false;
+    if (/^(\d)\1{13}$/.test(digits)) return false;
+    const calcDigit = (slice, weights) => {
+      let sum = 0;
+      for (let i = 0; i < weights.length; i++) {
+        sum += Number(slice[i]) * weights[i];
+      }
+      const rem = sum % 11;
+      return rem < 2 ? 0 : 11 - rem;
+    };
+    const d1 = calcDigit(digits.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    if (d1 !== Number(digits[12])) return false;
+    const d2 = calcDigit(digits.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return d2 === Number(digits[13]);
+  }
+
+  /** 17. Formata CNPJ em 00.000.000/0001-00 (parcial ou completo). */
+  function formatCNPJ(input) {
+    const d = String(input || '').replace(/\D/g, '').slice(0, 14);
+    if (d.length <= 2) return d;
+    if (d.length <= 5) return d.slice(0, 2) + '.' + d.slice(2);
+    if (d.length <= 8) return d.slice(0, 2) + '.' + d.slice(2, 5) + '.' + d.slice(5);
+    if (d.length <= 12) return d.slice(0, 2) + '.' + d.slice(2, 5) + '.' + d.slice(5, 8) + '/' + d.slice(8);
+    return d.slice(0, 2) + '.' + d.slice(2, 5) + '.' + d.slice(5, 8) + '/' + d.slice(8, 12) + '-' + d.slice(12);
+  }
+
+  /** 18. Formata CEP em 00000-000. */
+  function formatCEP(input) {
+    const d = String(input || '').replace(/\D/g, '').slice(0, 8);
+    if (d.length <= 5) return d;
+    return d.slice(0, 5) + '-' + d.slice(5);
+  }
+
+  /** 19. Codifica/decodifica orçamento compartilhável em link (?c=...) sem backend. */
+  function toBase64Url(str) {
+    const utf8 = encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, (_, p1) => String.fromCharCode(parseInt(p1, 16)));
+    const b64 = typeof btoa === 'function' ? btoa(utf8) : Buffer.from(str, 'utf8').toString('base64');
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function fromBase64Url(token) {
+    const clean = String(token || '').replace(/-/g, '+').replace(/_/g, '/');
+    const pad = clean.length % 4 ? '='.repeat(4 - (clean.length % 4)) : '';
+    if (typeof atob === 'function') {
+      const bin = atob(clean + pad);
+      let pct = '';
+      for (let i = 0; i < bin.length; i++) {
+        pct += '%' + ('00' + bin.charCodeAt(i).toString(16)).slice(-2);
+      }
+      return decodeURIComponent(pct);
+    }
+    return Buffer.from(clean + pad, 'base64').toString('utf8');
+  }
+
+  function encodeShareState(basket, projectMeta, activeScenario) {
+    const compactBasket = arr(basket).slice(0, 40).map((b) => {
+      if (!b) return null;
+      if (b.isCustom) {
+        return {
+          c: 1,
+          n: String(b.customName || '').slice(0, 120),
+          s: String(b.customSpec || '').slice(0, 100),
+          u: String(b.customUnit || 'un').slice(0, 30),
+          p: Number(b.customEstPrice) || 0,
+          q: Math.max(1, Math.round(Number(b.qty) || 1))
+        };
+      }
+      if (!b.itemId) return null;
+      const out = { i: b.itemId, q: Math.max(1, Math.round(Number(b.qty) || 1)) };
+      if (b.selectedSupplierId) out.sup = b.selectedSupplierId;
+      if (b.justification) out.j = String(b.justification).slice(0, 80);
+      return out;
+    }).filter(Boolean);
+
+    const pm = projectMeta && typeof projectMeta === 'object' ? projectMeta : {};
+    const compactMeta = {};
+    if (pm.title) compactMeta.t = String(pm.title).slice(0, 100);
+    if (pm.researcher) compactMeta.r = String(pm.researcher).slice(0, 80);
+    if (pm.institution) compactMeta.in = String(pm.institution).slice(0, 80);
+    if (pm.cep) compactMeta.cep = String(pm.cep).slice(0, 12);
+    if (pm.agency) compactMeta.a = String(pm.agency).slice(0, 20);
+    if (pm.processNumber) compactMeta.pr = String(pm.processNumber).slice(0, 40);
+    if (pm.rubric) compactMeta.ru = String(pm.rubric).slice(0, 40);
+    if (Number(pm.budget) > 0) compactMeta.b = Number(pm.budget);
+
+    const payload = { v: 1, sc: activeScenario || 'optimized', m: compactMeta, k: compactBasket };
+    return toBase64Url(JSON.stringify(payload));
+  }
+
+  function decodeShareState(token) {
+    try {
+      if (!token || typeof token !== 'string' || token.length > 8000) return null;
+      const parsed = JSON.parse(fromBase64Url(token));
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.k) || parsed.k.length === 0) return null;
+      const basket = parsed.k.slice(0, 40).map((entry, idx) => {
+        if (!entry || typeof entry !== 'object') return null;
+        const qty = Math.max(1, Math.round(Number(entry.q) || 1));
+        if (entry.c) {
+          const name = String(entry.n || '').trim();
+          if (!name) return null;
+          return {
+            id: 'sh-c-' + (idx + 1),
+            isCustom: true,
+            customName: name,
+            customSpec: String(entry.s || '').trim(),
+            customUnit: String(entry.u || 'un').trim() || 'un',
+            customEstPrice: Math.max(0, Number(entry.p) || 0),
+            qty,
+            justification: 'Item avulso compartilhado'
+          };
+        }
+        if (!entry.i) return null;
+        return {
+          id: 'sh-' + (idx + 1),
+          itemId: String(entry.i),
+          qty,
+          selectedSupplierId: entry.sup ? String(entry.sup) : null,
+          justification: entry.j ? String(entry.j) : ''
+        };
+      }).filter(Boolean);
+      if (basket.length === 0) return null;
+      const m = parsed.m && typeof parsed.m === 'object' ? parsed.m : {};
+      const projectMeta = {
+        title: String(m.t || ''),
+        researcher: String(m.r || ''),
+        institution: String(m.in || ''),
+        cep: String(m.cep || ''),
+        agency: String(m.a || 'FAPESP'),
+        processNumber: String(m.pr || ''),
+        rubric: String(m.ru || ''),
+        budget: Number(m.b) > 0 ? Number(m.b) : 0
+      };
+      const activeScenario = ['optimized', 'fastest', 'single'].includes(parsed.sc) ? parsed.sc : 'optimized';
+      return { basket, projectMeta, activeScenario };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** 20. Converte texto CSV/TSV/TXT em linhas limpas para `parseQuickList`. */
+  function parseCsvTextToLines(rawText) {
+    const clean = String(rawText || '').replace(/^\uFEFF/, '');
+    const rawLines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (rawLines.length === 0) return '';
+    const sample = rawLines.slice(0, 5).join('\n');
+    const sep = (sample.match(/;/g) || []).length >= (sample.match(/,/g) || []).length
+      ? (sample.includes(';') ? ';' : (sample.includes('\t') ? '\t' : ','))
+      : ',';
+
+    const headerHints = /^(item|produto|descricao|descrição|reagente|material|nome|cas|codigo|código)$/i;
+    const out = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      const cols = rawLines[i].split(sep).map((c) => c.trim().replace(/^"(.*)"$/, '$1').trim());
+      if (i === 0 && cols.length >= 1 && headerHints.test(normalizeText(cols[0]))) continue;
+      if (cols.length === 1) {
+        if (cols[0]) out.push(cols[0]);
+        continue;
+      }
+      const nameCol = cols[0] || '';
+      if (!nameCol) continue;
+      let qtyCol = '';
+      let casCol = '';
+      for (let j = 1; j < cols.length; j++) {
+        const cell = cols[j];
+        if (!cell) continue;
+        if (!casCol && /^\d{2,7}-\d{2}-\d$/.test(cell)) {
+          casCol = cell;
+        } else if (!qtyCol && /^\d+([.,]\d+)?$/.test(cell)) {
+          const n = Math.round(Number(cell.replace(',', '.')));
+          if (n > 0 && n <= 9999) qtyCol = String(n);
+        }
+      }
+      const label = casCol && !nameCol.includes(casCol) ? `${nameCol} (${casCol})` : nameCol;
+      out.push(qtyCol ? `${label} - ${qtyCol}` : label);
+    }
+    return out.join('\n');
+  }
+
   const LabCotaEngine = {
     formatBRL, normalizeText, getEnrichedItem, filterCatalog, createDefaultState,
     getStarterBasket, loadState, saveState, parseQuickList, computeScenarios,
     buildComparativeMap, generateSupplierRFQs, exportComparativeCSV, computeBudgetImpact,
-    getAllCatalogItems, createUserProduct, getSearchSuggestions
+    getAllCatalogItems, createUserProduct, getSearchSuggestions,
+    validateCNPJ, formatCNPJ, formatCEP, encodeShareState, decodeShareState, parseCsvTextToLines
   };
 
   if (typeof window !== 'undefined') window.LabCotaEngine = LabCotaEngine;
